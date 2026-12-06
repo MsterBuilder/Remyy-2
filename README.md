@@ -1,5 +1,7 @@
 # Remyy 2
 
+This repository is Remyy 2. The Mac app is `Remyy 2.app`, built with `install_remyy_native.sh`. The Chrome launcher script from the original Remyy is not included here; sections below that mention it describe the original.
+
 Remyy 2 is Remyy with full user-level control of your Mac. Everything from Remyy is here (voice assistant, memory with iPhone sync, minimal mode, notarized Mac app). On top of that, if you switch on **Remyy 2** in setup, Remyy can run commands, work with your files, use the clipboard, and click and type, always as you and always with your approval.
 
 ## Remyy 2: full Mac control
@@ -85,7 +87,7 @@ On first launch, paste your Gemini API key on the setup screen and press Start. 
 
 ## Safety design of the helper
 
-The helper (`remyy_server.py`) listens on `127.0.0.1` only, creates a random token each launch that only the page it serves knows, and checks the `Host` and `Origin` headers so other websites cannot call it. It exposes only a fixed list of actions; there is no shell access or arbitrary script execution. Read it, it is one file.
+The helper (`remyy_server.py`) listens on `127.0.0.1` only, creates a random token each launch that only the page it serves knows, and checks the `Host` and `Origin` headers so other websites cannot call it. It exposes a fixed list of actions. Shell commands, file changes, the clipboard, clicking and typing exist only in the Remyy 2 group described at the top: they are used only if you switch Remyy 2 on, each one needs a one-time grant that the page requests after you click Allow on the exact action, files stay inside your home folder, and every use is logged to `~/.remyy/control.log`. Read it, it is one file.
 
 ## Optional: iStatistica temperatures
 
@@ -127,33 +129,35 @@ Pick **Liquid (like the iPhone app)** under Theme for a soft gradient backdrop, 
 
 Tick **Minimal mode** on the setup screen, or press the **Minimal** button during a session, to show just the orb like the iPhone app. The panels and controls fade away; move the mouse or press a key to bring the controls back for a few seconds. Click the orb to wake it or put it to sleep. Use **Full view** to switch back. The choice is remembered.
 
-## iCloud memory (share memory with the iPhone app)
+## iCloud memory (shared with the iPhone app and the original Remyy)
 
-The iPhone app keeps its memory in iCloud key-value storage. The native Mac app can use the same store, so a fact you tell Remyy on one device shows up on the other (newest change wins). It needs a paid Apple developer account, because iCloud is a restricted capability. It does not work with the Chrome version or the ad-hoc built app.
+Remyy 2 has its own app ID, but it reads and writes the same iCloud key-value store as the iPhone app (`<team>.com.paulwagner.Remyy`). A fact you tell Remyy on the phone shows up in Remyy 2 and the other way round (newest change wins). It needs a paid Apple developer account, because iCloud is a restricted capability. Without a profile the installer still builds the app, and its memory stays on this Mac.
 
 One-time setup:
 
 1. Sign in to iCloud on the Mac (System Settings > Apple ID).
 2. In Xcode: Settings > Accounts > your team > Manage Certificates > **+** > Apple Development.
 3. On developer.apple.com > Certificates, Identifiers & Profiles:
-   - **Devices**: add this Mac, using the Provisioning UDID from System Information > Hardware.
-   - **Identifiers**: open `com.paulwagner.Remyy` and check iCloud (key-value storage) is on. It already is if the iPhone sync works.
-   - **Profiles** > **+** > *macOS App Development* > pick that App ID, your Apple Development certificate and this Mac. Download the `.provisionprofile` file.
-4. Put the file next to `install_remyy_native.sh` (or in Downloads) and run the installer again.
+   - **Identifiers** > **+** > App IDs > App > Bundle ID (Explicit) `com.paulwagner.Remyy2`, description "Remyy 2". Under Capabilities tick **iCloud** and save.
+   - **Devices**: add this Mac, using the Provisioning UDID from System Information > Hardware (skip if it is already there).
+   - **Profiles** > **+** > *macOS App Development* > pick `com.paulwagner.Remyy2`, your Apple Development certificate and this Mac. Download the `.provisionprofile` file.
+4. Put the file next to `install_remyy_native.sh` (or in Downloads) and run the installer. It only accepts profiles for `com.paulwagner.Remyy2`, so your other Remyy profiles are ignored.
 
-The installer then signs the app with your certificate and tells you "iCloud memory: ON". The memory panel says "Synced with your iPhone through iCloud". The first time, the Mac and iCloud memories are combined so nothing is lost. The app ID changes to `com.paulwagner.Remyy`, so macOS asks again for microphone, camera and speech access, and the Gemini key needs entering once. Memory stays in `~/.remyy/memory.json` on the Mac as well. Without a profile the installer builds exactly as before.
+The installer signs the app with your certificate and tells you "iCloud memory: ON". The memory panel then says "Synced with your iPhone through iCloud". The first time, the Mac and iCloud memories are combined so nothing is lost. macOS asks for microphone, camera and speech access once, and the Gemini key needs entering once. Memory also stays in `~/.remyy/memory.json`, which the original Remyy shares.
+
+If Remyy 2 will not open after signing, the profile may not allow the iPhone app's iCloud store for this app ID. In that case run the installer with `REMYY_KVID=<team>.com.paulwagner.Remyy2`, which gives Remyy 2 its own iCloud memory instead.
 
 ## Releasing a download (for the app's publisher)
 
-`release_remyy_mac.sh` builds a signed and notarized `Remyy-<version>.zip`. People who download it can open it without Gatekeeper warnings, and iCloud memory sync works for them with no developer account.
+`release_remyy_mac.sh` builds a signed and notarized `Remyy2-<version>.zip`. People who download it can open it without Gatekeeper warnings, and iCloud memory sync works for them with no developer account.
 
 One-time setup, on developer.apple.com > Certificates, Identifiers & Profiles (the account holder does this):
 
-1. **Certificates** > **+** > *Developer ID Application*. Upload a certificate signing request (Keychain Access > Certificate Assistant > Request a Certificate from a Certificate Authority, saved to disk), download the `.cer` and double-click it to add it to the keychain.
-2. **Profiles** > **+** > *Developer ID* (under Distribution) > platform *macOS* > App ID `com.paulwagner.Remyy` > that certificate. Download the `.provisionprofile`.
-3. Save the notarization login once: `xcrun notarytool store-credentials "remyy-notary"` (Apple ID, team ID, app-specific password).
+1. **Certificates** > **+** > *Developer ID Application*. Upload a certificate signing request (Keychain Access > Certificate Assistant > Request a Certificate from a Certificate Authority, saved to disk), download the `.cer` and double-click it to add it to the keychain. (If you already have one for the original Remyy, reuse it.)
+2. **Profiles** > **+** > *Developer ID* (under Distribution) > platform *macOS* > App ID `com.paulwagner.Remyy2` > that certificate. Download the `.provisionprofile`.
+3. Save the notarization login once: `xcrun notarytool store-credentials "remyy-notary"` (Apple ID, team ID, app-specific password). The same login works for both apps.
 
-Each release: put the Developer ID profile next to the scripts and run `bash release_remyy_mac.sh`. It signs with the hardened runtime, sends the app to Apple, waits for approval, staples the result and writes `release/Remyy-<version>.zip`. Attach that file to the GitHub Release.
+Each release: put the Developer ID profile next to the scripts and run `bash release_remyy_mac.sh`. It signs with the hardened runtime, sends the app to Apple, waits for approval, staples the result and writes `release/Remyy2-<version>.zip`. Attach that file to the GitHub Release.
 
 Keep the Apple Development profile for installs on your own Mac. If both profiles sit in the folder, `install_remyy_native.sh` uses the first one it finds, so set `REMYY_PROFILE=/path/to/file.provisionprofile` to choose.
 
@@ -165,18 +169,18 @@ Keep the Apple Development profile for installs on your own Mac. If both profile
 
 ## Native Mac app (optional)
 
-Instead of Chrome you can build Remyy as a real Mac app with its own window and Dock icon. It needs macOS 12 or newer and Apple's Command Line Tools (`xcode-select --install`).
+Remyy 2 is a real Mac app with its own window and Dock icon. It needs macOS 12 or newer and Apple's Command Line Tools (`xcode-select --install`).
 
 ```
 bash install_remyy_native.sh
 ```
 
-This compiles `remyy_mac.swift` and installs `~/Applications/Remyy.app`. An existing Chrome-based `Remyy.app` is kept as `Remyy (Chrome).app`. Run the script again after updating any Remyy file.
+This compiles `remyy_mac.swift` and installs `~/Applications/Remyy 2.app`. It has its own app ID (`com.paulwagner.Remyy2`), its own port (8766) and its own helper files, so it can sit next to the original Remyy. Run the script again after updating any file.
 
 Differences from the Chrome version:
 - The app keeps its own settings, so enter your Gemini key and settings once. Memories carry over (they live in `~/.remyy`).
 - It uses Safari's web engine, which has no speech recognition of its own, so the app provides the "say Remyy" wake word through Apple's Speech framework (on-device when your Mac supports it). The wake listener always uses the system default microphone.
-- macOS asks for microphone, camera, speech recognition, Calendar, Reminders and screen recording permission for "Remyy". Reinstalling can make it ask again.
+- macOS asks for microphone, camera, speech recognition, Calendar, Reminders and screen recording permission for "Remyy 2". Reinstalling can make it ask again.
 - Quit with Cmd+Q. Full screen with Ctrl+Cmd+F.
 
 ## Update notice

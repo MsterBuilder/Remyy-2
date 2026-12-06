@@ -1,4 +1,4 @@
-// Remyy for Mac: a native window around the same remyy.html page.
+// Remyy 2 for Mac: a native window around the same remyy.html page.
 // Starts the local helper (remyy_server.py), shows the page in a WKWebView, and stops the helper on quit.
 // Built by install_remyy_native.sh:  swiftc -O remyy_mac.swift -framework Cocoa -framework WebKit -framework Speech -framework AVFoundation -framework Security
 import Cocoa
@@ -7,7 +7,7 @@ import Speech
 import AVFoundation
 import Security
 
-let port = 8765
+let port = 8766            // Remyy 2 uses its own port, so it can run next to the original Remyy
 let pageURL = URL(string: "http://localhost:\(port)/remyy.html")!
 
 
@@ -130,7 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         buildWindow()
         stopStaleHelper()
         if !shell("/usr/sbin/lsof", ["-nP", "-iTCP:\(port)", "-sTCP:LISTEN", "-t"]).isEmpty {
-            fail("Port \(port) is being used by another program. Quit it and open Remyy again.")
+            fail("Port \(port) is being used by another program. Quit it and open Remyy 2 again.")
             return
         }
         guard let script = Bundle.main.resourcePath.map({ $0 + "/remyy_server.py" }),
@@ -140,14 +140,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         }
         guard let python = ["/opt/homebrew/bin/python3", "/usr/local/bin/python3", "/usr/bin/python3"]
             .first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
-            fail("Remyy needs python3. Open Terminal and run: xcode-select --install")
+            fail("Remyy 2 needs python3. Open Terminal and run: xcode-select --install")
             return
         }
         startHelper(python: python, script: script)
     }
 
     func startHelper(python: String, script: String) {
-        let logPath = dataDir + "/launcher.log"
+        let logPath = dataDir + "/launcher2.log"
         if !FileManager.default.fileExists(atPath: logPath) { FileManager.default.createFile(atPath: logPath, contents: nil) }
         let log = FileHandle(forWritingAtPath: logPath)
         _ = try? log?.seekToEnd()
@@ -163,15 +163,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         p.terminationHandler = { [weak self] _ in
             DispatchQueue.main.async {
                 guard let self = self, !self.quitting else { return }
-                self.fail("The Remyy helper stopped. Details are in \(self.dataDir)/launcher.log")
+                self.fail("The Remyy 2 helper stopped. Details are in \(self.dataDir)/launcher2.log")
             }
         }
         do { try p.run() } catch {
-            fail("Could not start the Remyy helper: \(error.localizedDescription)")
+            fail("Could not start the Remyy 2 helper: \(error.localizedDescription)")
             return
         }
         helper = p
-        try? "\(p.processIdentifier)".write(toFile: dataDir + "/helper.pid", atomically: true, encoding: .utf8)
+        try? "\(p.processIdentifier)".write(toFile: dataDir + "/helper2.pid", atomically: true, encoding: .utf8)
 
         // wait (off the main thread) until the helper answers, then load the page
         DispatchQueue.global().async { [weak self] in
@@ -184,13 +184,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 if up { self.web.load(URLRequest(url: pageURL)) }
-                else if !self.quitting { self.fail("The Remyy helper did not start. Details are in \(self.dataDir)/launcher.log") }
+                else if !self.quitting { self.fail("The Remyy 2 helper did not start. Details are in \(self.dataDir)/launcher2.log") }
             }
         }
     }
 
     func stopStaleHelper() {
-        let pidFile = dataDir + "/helper.pid"
+        let pidFile = dataDir + "/helper2.pid"
         if let s = try? String(contentsOfFile: pidFile, encoding: .utf8),
            let pid = Int32(s.trimmingCharacters(in: .whitespacesAndNewlines)),
            shell("/bin/ps", ["-p", "\(pid)", "-o", "command="]).contains("remyy_server.py") {
@@ -204,7 +204,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         quitting = true
         wake.stop()
         helper?.terminate()
-        try? FileManager.default.removeItem(atPath: dataDir + "/helper.pid")
+        try? FileManager.default.removeItem(atPath: dataDir + "/helper2.pid")
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
@@ -232,7 +232,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         web.uiDelegate = self
-        if #available(macOS 13.3, *) { web.isInspectable = true }   // Safari > Develop > Remyy for debugging
+        if #available(macOS 13.3, *) { web.isInspectable = true }   // Safari > Develop > Remyy 2 for debugging
         let blue = NSColor(red: 0.16, green: 0.24, blue: 0.46, alpha: 1)
         if #available(macOS 12.0, *) { web.underPageBackgroundColor = blue }
 
@@ -246,7 +246,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         window.contentView = web
         window.delegate = self
         window.center()
-        window.setFrameAutosaveName("RemyyMain")      // remembers the window size and position
+        window.setFrameAutosaveName("Remyy2Main")      // remembers the window size and position
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -266,12 +266,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             let m = NSMenu(title: title); holder.submenu = m
             return m
         }
-        let app = submenu("Remyy")
-        add(app, "About Remyy", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), "")
+        let app = submenu("Remyy 2")
+        add(app, "About Remyy 2", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), "")
         app.addItem(.separator())
-        add(app, "Hide Remyy", #selector(NSApplication.hide(_:)), "h")
+        add(app, "Hide Remyy 2", #selector(NSApplication.hide(_:)), "h")
         app.addItem(.separator())
-        add(app, "Quit Remyy", #selector(NSApplication.terminate(_:)), "q")
+        add(app, "Quit Remyy 2", #selector(NSApplication.terminate(_:)), "q")
 
         let edit = submenu("Edit")
         add(edit, "Undo", Selector(("undo:")), "z")
@@ -371,12 +371,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
-        let a = NSAlert(); a.messageText = "Remyy"; a.informativeText = message; a.runModal(); completionHandler()
+        let a = NSAlert(); a.messageText = "Remyy 2"; a.informativeText = message; a.runModal(); completionHandler()
     }
 
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
-        let a = NSAlert(); a.messageText = "Remyy"; a.informativeText = message
+        let a = NSAlert(); a.messageText = "Remyy 2"; a.informativeText = message
         a.addButton(withTitle: "OK"); a.addButton(withTitle: "Cancel")
         completionHandler(a.runModal() == .alertFirstButtonReturn)
     }
@@ -419,7 +419,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         quitting = true
         helper?.terminate()
         let a = NSAlert()
-        a.messageText = "Remyy"
+        a.messageText = "Remyy 2"
         a.informativeText = message
         a.runModal()
         NSApp.terminate(nil)

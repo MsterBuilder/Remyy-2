@@ -2,7 +2,7 @@
 """
 Remyy helper for macOS.
 
-Serves remyy.html on http://localhost:8000 by default (Remyy.app passes --port 8765) and gives it a small set of Mac actions.
+Serves remyy.html on http://localhost:8000 by default (Remyy 2.app passes --port 8766) and gives it a small set of Mac actions.
 Safety design:
   * binds to 127.0.0.1 only
   * every launch makes a random token that only the page it serves knows
