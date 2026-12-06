@@ -118,6 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     var web: WKWebView!
     var helper: Process?
     var quitting = false
+    var askedPermissions = false
     var enteredFullScreen = false
     var lastDownload: URL?
     let wake = WakeListener()
@@ -215,6 +216,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         config.mediaTypesRequiringUserActionForPlayback = []
         config.userContentController.addUserScript(WKUserScript(source: speechShim, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController.add(self, name: "remyySR")
+        config.userContentController.add(self, name: "remyyAX")
         if iCloudOn {
             config.userContentController.addUserScript(WKUserScript(source: "window.REMYY_KV = true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
             config.userContentController.add(self, name: "remyyKV")
@@ -301,6 +303,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard isLocal(message.frameInfo.request.url),
               let body = message.body as? [String: Any], let cmd = body["cmd"] as? String else { return }
+        if message.name == "remyyAX" {
+            // Remyy 2's helper clicks and types for you. macOS only lists an app under Privacy & Security > Accessibility
+            // (and Screen Recording) once it has asked, so ask here, once per launch, when control is switched on.
+            if !askedPermissions {
+                askedPermissions = true
+                let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+                _ = AXIsProcessTrustedWithOptions(opts)
+                if !CGPreflightScreenCaptureAccess() { _ = CGRequestScreenCaptureAccess() }
+            }
+            return
+        }
         if message.name == "remyyKV", iCloudOn {
             let kvs = NSUbiquitousKeyValueStore.default
             if cmd == "get" {

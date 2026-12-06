@@ -84,7 +84,9 @@ if [ -f "$HERE/remyy_icon.png" ] && command -v sips >/dev/null 2>&1 && command -
     sips -z $s $s "$HERE/remyy_icon.png" --out "$SET/icon_${s}x${s}.png" >/dev/null
     sips -z $((s*2)) $((s*2)) "$HERE/remyy_icon.png" --out "$SET/icon_${s}x${s}@2x.png" >/dev/null
   done
-  iconutil -c icns "$SET" -o "$APP/Contents/Resources/Remyy2.icns" && ICON_KEY="<key>CFBundleIconFile</key><string>Remyy2</string>"
+  iconutil -c icns "$SET" -o "$APP/Contents/Resources/Remyy2.icns" && ICON_KEY="<key>CFBundleIconFile</key><string>Remyy2</string>" && echo "Icon: built from $HERE/remyy_icon.png (changed $(stat -f '%Sm' -t '%Y-%m-%d %H:%M' "$HERE/remyy_icon.png"))."
+else
+  echo "Icon: remyy_icon.png was not found next to this script, so the app has a plain icon."
 fi
 
 # ---------- Info.plist ----------
@@ -157,6 +159,7 @@ LSREG="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServic
 echo "Built for: $(uname -m), macOS 12 or newer. This Mac runs macOS $(sw_vers -productVersion)."
 echo "Installed: $APP"
 echo "Open it from Finder or Spotlight (type Remyy 2), or drag it to your Dock."
+echo "If the icon looks old, run: killall Dock Finder   (macOS caches icons)"
 echo "First launch: macOS asks for microphone and camera access. Your Gemini key and settings"
 echo "need entering once, because this app keeps its own settings. Your memories carry over."
 if [ "$SIGNED_ICLOUD" = 1 ]; then

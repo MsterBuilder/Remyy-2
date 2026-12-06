@@ -1390,7 +1390,9 @@ const CFM_ACTIONS=[["quit_app","Quitting an app"],["add_calendar_event","Adding 
 (function(){
   if(!HAS_MAC){ $("ctlRow").classList.add("hidden"); return; }
   $("ctlOn").checked=controlOn;
-  $("ctlOn").onchange=()=>{ controlOn=$("ctlOn").checked; try{ localStorage.setItem("remyy_control",controlOn?"1":"0"); }catch{} };
+  const askMac=()=>{ try{ window.webkit.messageHandlers.remyyAX.postMessage({cmd:"prompt"}); }catch{} };   // native app: make macOS list Remyy 2 under Accessibility and Screen Recording
+  $("ctlOn").onchange=()=>{ controlOn=$("ctlOn").checked; try{ localStorage.setItem("remyy_control",controlOn?"1":"0"); }catch{} if(controlOn) askMac(); };
+  if(controlOn) askMac();
 })();
 const YES_RE=/\b(yes|yeah|yep|yup|sure|go ahead|do it|confirm|confirmed|affirmative|please do)\b/i;
 const NO_RE=/\b(no|nope|nah|cancel|don'?t|do not|stop|never ?mind|negative|wait|hold on)\b/i;
