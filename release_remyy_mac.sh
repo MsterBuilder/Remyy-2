@@ -47,6 +47,8 @@ xcrun stapler validate "$APP"
 spctl -a -vv -t exec "$APP" || true
 ditto -c -k --norsrc --keepParent "$APP" "$ZIP"
 mkdir -p "$FINAL"; rm -f "$FINAL/Remyy2-$VERSION.zip"; cp -X "$ZIP" "$FINAL/"
+# the temporary build was registered with macOS (Spotlight, app pickers): forget it before deleting it, so no ghost copy is left behind
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$APP" >/dev/null 2>&1 || true
 rm -rf "$OUT"
 echo
 echo "Done: $FINAL/Remyy2-$VERSION.zip"
