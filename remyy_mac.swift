@@ -121,12 +121,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     var askedPermissions = false
     var enteredFullScreen = false
     var lastDownload: URL?
+    var lastOtherApp: NSRunningApplication?    // the app that was in front before Remyy 2, where typing should go
     let wake = WakeListener()
     let dataDir = NSHomeDirectory() + "/.remyy"
 
     // MARK: launch
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildMenu()
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] n in
+            if let a = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication, a.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+                self?.lastOtherApp = a
+            }
+        }
         try? FileManager.default.createDirectory(atPath: dataDir, withIntermediateDirectories: true)
         buildWindow()
         stopStaleHelper()
@@ -386,15 +392,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         if !AXIsProcessTrusted() {
             return ["ok": false, "error": "Allow Remyy 2 under System Settings > Privacy & Security > System & App Protection Override, then restart Remyy 2."]
         }
-        if let app = (a["app"] as? String)?.trimmingCharacters(in: .whitespaces), !app.isEmpty {
-            guard app.range(of: "^[\\w .&+\\-()']{1,60}$", options: .regularExpression) != nil else { return ["ok": false, "error": "Invalid application name"] }
-            let p = Process()
+        // Pick where the input goes: the app named, or else the app that was in front before Remyy 2. Never Remyy 2 itself.
+        let me = ProcessInfo.processInfo.processIdentifier
+        let front: () -> NSRunningApplication? = { DispatchQueue.main.sync { NSWorkspace.shared.frontmostApplication } }
+        let name = (a["app"] as? String)?.trimmingCharacters(in: .whitespaces) ?? ""
+        if !name.isEmpty {
+            guard name.range(of: "^[\\w .&+\\-()']{1,60}$", options: .regularExpression) != nil else { return ["ok": false, "error": "Invalid application name"] }
+            let p = Process()                      // open -a launches it if needed and brings it to the front
             p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-            p.arguments = ["-a", app]
+            p.arguments = ["-a", name]
             try? p.run()
             p.waitUntilExit()
-            Thread.sleep(forTimeInterval: 0.6)
+            if p.terminationStatus != 0 { return ["ok": false, "error": "Could not find an app called \(name)"] }
+            var up = false
+            for _ in 0..<40 {          // wait up to 8 s for it to really be in front (a fresh launch takes a moment)
+                if let f = front(), f.processIdentifier != me {
+                    let n = name.lowercased(), shown = (f.localizedName ?? "").lowercased()
+                    let file = (f.bundleURL?.deletingPathExtension().lastPathComponent ?? "").lowercased()
+                    if shown == n || file == n || shown.contains(n) || file.contains(n) || (!shown.isEmpty && n.contains(shown)) { up = true; break }
+                }
+                Thread.sleep(forTimeInterval: 0.2)
+            }
+            if !up { return ["ok": false, "error": "\(name) did not come to the front, so nothing was typed or clicked"] }
+            Thread.sleep(forTimeInterval: 0.5)
+        } else if front()?.processIdentifier == me {
+            guard let prev = lastOtherApp, !prev.isTerminated else {
+                return ["ok": false, "error": "Remyy 2 is in front. Say which app to use (the app argument)."]
+            }
+            _ = DispatchQueue.main.sync { prev.activate(options: [.activateAllWindows]) }
+            Thread.sleep(forTimeInterval: 0.3)
+            if front()?.processIdentifier != prev.processIdentifier, let bid = prev.bundleIdentifier {
+                let p = Process()
+                p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+                p.arguments = ["-b", bid]
+                try? p.run()
+                p.waitUntilExit()
+            }
+            for _ in 0..<20 {
+                if front()?.processIdentifier == prev.processIdentifier { break }
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+            Thread.sleep(forTimeInterval: 0.3)
         }
+        guard let target = front(), target.processIdentifier != me else {
+            return ["ok": false, "error": "Remyy 2 is still in front, so nothing was typed or clicked. Say which app to use."]
+        }
+        let into = target.localizedName ?? "the front app"
         let tap = CGEventTapLocation.cghidEventTap
         switch action {
         case "click_screen":
@@ -417,7 +460,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 }
                 Thread.sleep(forTimeInterval: 0.05)
             }
-            return ["ok": true, "clicked": [Int(pt.x), Int(pt.y)]]
+            return ["ok": true, "clicked": [Int(pt.x), Int(pt.y)], "app_in_front": into]
         case "type_text":
             let text = String((a["text"] as? String ?? "").prefix(500))
             if text.isEmpty { return ["ok": false, "error": "Nothing to type"] }
@@ -441,7 +484,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                     Thread.sleep(forTimeInterval: 0.01)
                 }
             }
-            return ["ok": true, "typed_chars": text.count]
+            return ["ok": true, "typed_chars": text.count, "typed_into": into]
         case "press_key":
             let codes: [String: CGKeyCode] = [
                 "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12, "w": 13, "e": 14,
@@ -469,7 +512,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 if !flags.isEmpty { ev?.flags = flags }
                 ev?.post(tap: tap)
             }
-            return ["ok": true, "pressed": key]
+            return ["ok": true, "pressed": key, "sent_to": into]
         default:
             return ["ok": false, "error": "Unknown action"]
         }
