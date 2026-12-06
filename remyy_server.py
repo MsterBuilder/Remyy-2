@@ -283,10 +283,20 @@ def app_name(a):
 # ---------------- actions ----------------
 def open_app(a):
     n = app_name(a)
+    try:
+        was = osa("on run argv", "return (application (item 1 of argv) is running) as text", "end run", args=[n], timeout=5) == "true"
+    except Exception:
+        was = None
     r = subprocess.run(["open", "-a", n], capture_output=True, text=True, timeout=10)
     if r.returncode != 0:
         return {"ok": False, "error": f"Could not find or open {n}"}
-    return {"ok": True, "opened": n}
+    out = {"ok": True, "opened": n}
+    if was is not None:
+        out["was_already_running"] = was
+        if not was:
+            out["note"] = ("It was just launched, so it may already show a new empty document or a file chooser. "
+                           "Do not press cmd+n for a new document; type into it, and only open a new one if typing says there is no window.")
+    return out
 
 
 def quit_app(a):
