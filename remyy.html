@@ -12,14 +12,17 @@
     --arc:#5ee7ff; --arc-rgb:94,231,255; --arc-hi:#8df0ff; --ember:#ffb04a; --text:#cfeaf2; --dim:#6b8d99;
   }
   *{box-sizing:border-box;margin:0}
-  html,body{height:100%;background:var(--void);color:var(--text);
+  html,body{height:100%;background:transparent;color:var(--text);
     font-family:"Saira",system-ui,sans-serif;font-weight:300;overflow:hidden}
+  /* the backdrop is its own layer, so the Mac app's transparency slider (--bgA, 0.1 to 1) fades only the background */
+  html.seethru *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}   /* blurring a see-through window shows nothing useful and can look solid */
+  body::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--void);opacity:var(--bgA,1);pointer-events:none}
   canvas#hud{position:fixed;inset:0;width:100%;height:100%}
 
   /* setup screen */
-  #setup{position:fixed;inset:0;display:grid;place-items:center;z-index:5;
-    background:radial-gradient(ellipse at center,rgba(3,7,13,.55),var(--void) 75%)}
-  .card{width:min(420px,90vw);padding:32px;border:1px solid var(--line);background:rgba(7,17,28,.88);
+  #setup{position:fixed;inset:0;display:grid;place-items:center;z-index:5}
+  input[type=range]{padding:0;height:22px;background:none;border:0;accent-color:var(--arc);cursor:pointer}
+  .card{width:min(420px,90vw);padding:32px;border:1px solid var(--line);background:rgba(7,17,28,calc(.88*var(--pA,1)));
     backdrop-filter:blur(8px);clip-path:polygon(0 0,calc(100% - 22px) 0,100% 22px,100% 100%,22px 100%,0 calc(100% - 22px))}
   .card h1{font:700 34px/1 "Saira Condensed",sans-serif;letter-spacing:.04em;color:var(--arc);margin-bottom:6px}
   .card p{color:var(--dim);font-size:14px;line-height:1.5;margin-bottom:22px}
@@ -66,6 +69,7 @@
 
   /* hud chrome */
   #top{position:fixed;left:28px;top:24px;z-index:3;pointer-events:none}
+  html.native #top{top:40px}   /* the Mac app's page runs under the title bar, so keep the name clear of the window buttons */
   #top b{font:700 22px "Saira Condensed",sans-serif;letter-spacing:.05em;color:var(--arc)}
   #status{font-size:14px;color:var(--dim);margin-top:2px}
   #cam{position:fixed;left:28px;bottom:28px;z-index:3;width:168px;height:168px;border-radius:50%;
@@ -79,7 +83,7 @@
   #you{color:var(--dim);font-size:15px;min-height:22px;margin-bottom:8px}
   #ai{color:var(--text);font-size:21px;line-height:1.4;min-height:30px}
   #ctl{position:fixed;right:24px;top:22px;z-index:4;display:flex;gap:8px}
-  #ctl button{padding:8px 14px;background:rgba(7,17,28,.8);color:var(--text);border:1px solid var(--line);
+  #ctl button{padding:8px 14px;background:rgba(7,17,28,calc(.8*var(--pA,1)));color:var(--text);border:1px solid var(--line);
     font:500 15px "Saira Condensed",sans-serif;letter-spacing:.04em;cursor:pointer}
   #ctl button:hover{border-color:var(--arc)}
   #ctl button[aria-pressed="false"]{color:var(--ember);border-color:#4a3515}
@@ -90,7 +94,7 @@
   #side{position:fixed;left:28px;top:92px;width:224px;z-index:3;display:flex;flex-direction:column;gap:14px;
     max-height:calc(100vh - 330px);overflow:hidden;pointer-events:none;transition:opacity .6s}
   #side.dim{opacity:.4}
-  .pnl{border-left:2px solid var(--line);padding:2px 0 2px 12px;background:linear-gradient(90deg,rgba(7,17,28,.55),transparent)}
+  .pnl{border-left:2px solid var(--line);padding:2px 0 2px 12px;background:linear-gradient(90deg,rgba(7,17,28,calc(.55*var(--pA,1))),transparent)}
   .pnl h3{font:500 13px "Saira Condensed",sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin-bottom:6px}
   .tm{margin-bottom:8px;font-size:13px}
   .tm .tl{display:flex;justify-content:space-between;gap:8px}
@@ -105,13 +109,13 @@
   #npTitle{font-size:14px;color:var(--text)}
   #npSub{font-size:12px;color:var(--dim)}
   .npc{display:flex;gap:6px;margin-top:6px;pointer-events:auto}
-  .npc button{width:34px;padding:2px 0;background:rgba(7,17,28,.8);color:var(--text);border:1px solid var(--line);font-size:15px;cursor:pointer}
+  .npc button{width:34px;padding:2px 0;background:rgba(7,17,28,calc(.8*var(--pA,1)));color:var(--text);border:1px solid var(--line);font-size:15px;cursor:pointer}
   .npc button:hover{border-color:var(--arc)}
   #srcs{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-bottom:10px}
-  #srcs a{pointer-events:auto;font-size:12px;color:var(--arc);border:1px solid var(--line);background:rgba(7,17,28,.8);
+  #srcs a{pointer-events:auto;font-size:12px;color:var(--arc);border:1px solid var(--line);background:rgba(7,17,28,calc(.8*var(--pA,1)));
     padding:4px 10px;text-decoration:none;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #srcs a:hover{border-color:var(--arc)}
-  #statpop{position:fixed;right:24px;top:64px;z-index:6;padding:14px 16px;background:rgba(7,17,28,.95);border:1px solid var(--line)}
+  #statpop{position:fixed;right:24px;top:64px;z-index:6;padding:14px 16px;background:rgba(7,17,28,calc(.95*var(--pA,1)));border:1px solid var(--line)}
   #statpop label{display:flex;gap:10px;align-items:center;margin:6px 0;font-size:14px;color:var(--text)}
   #statpop input{width:auto}
   #logp{position:fixed;inset:0;z-index:9;display:grid;place-items:center;background:rgba(3,7,13,.82)}
@@ -120,7 +124,7 @@
   #loglist .u{color:var(--dim)} #loglist .a{color:var(--text)} #loglist .t{color:var(--ember);font-size:13px}
   #loglist time{color:var(--dim);font-size:12px;margin-right:8px}
   #cfm{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;margin-bottom:12px;padding:10px 14px;
-    border:1px solid var(--ember);background:rgba(7,17,28,.92);pointer-events:auto}
+    border:1px solid var(--ember);background:rgba(7,17,28,calc(.92*var(--pA,1)));pointer-events:auto}
   #cfmTxt{font-size:17px;color:var(--text)}
   #cfm button{padding:6px 18px;background:transparent;color:var(--arc);border:1px solid var(--arc);font:500 15px "Saira Condensed",sans-serif;letter-spacing:.05em;cursor:pointer}
   #cfm button:hover{background:rgba(var(--arc-rgb),.15)}
@@ -145,8 +149,7 @@
   /* ---------- "Liquid" look: matches the Remyy iPhone app (soft gradient, glass orb, rounded glass panels) ---------- */
   html.liquid{--void:#293d75;--text:#fff;--dim:rgba(255,255,255,.66);--line:rgba(255,255,255,.24);--arc:#7fe9ff;--arc-rgb:127,233,255;--arc-hi:#b6f3ff;--ember:#ffd08a}
   html.liquid,html.liquid body,html.liquid input,html.liquid select,html.liquid button{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;font-weight:400}
-  html.liquid #setup{background:none}
-  html.liquid .card{clip-path:none;border-radius:26px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);
+  html.liquid .card{clip-path:none;border-radius:26px;background:rgba(255,255,255,calc(.14*var(--pA,1)));border:1px solid rgba(255,255,255,.28);
     backdrop-filter:blur(28px) saturate(1.4);-webkit-backdrop-filter:blur(28px) saturate(1.4);box-shadow:0 20px 60px rgba(10,20,50,.35)}
   html.liquid .card h1{font-weight:600;font-size:30px;letter-spacing:0;color:#fff}
   html.liquid input,html.liquid select{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);border-radius:12px;color:#fff}
@@ -160,25 +163,25 @@
   html.liquid button.sec:hover{background:rgba(255,255,255,.22);border-color:rgba(255,255,255,.5)}
   html.liquid #top b{font-weight:600;font-size:20px;letter-spacing:0;color:#fff}
   html.liquid #act{color:rgba(255,255,255,.85)}
-  html.liquid #ctl button{border-radius:999px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);color:#fff;font-size:14px;font-weight:500;letter-spacing:0;
+  html.liquid #ctl button{border-radius:999px;background:rgba(255,255,255,calc(.16*var(--pA,1)));border:1px solid rgba(255,255,255,.28);color:#fff;font-size:14px;font-weight:500;letter-spacing:0;
     backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
   html.liquid #ctl button:hover{background:rgba(255,255,255,.26);border-color:rgba(255,255,255,.5)}
   html.liquid #ctl button[aria-pressed="false"]{color:#ffe2b8;border-color:rgba(255,208,140,.55)}
   html.liquid #ctl button.end{color:#ffc2b8}
-  html.liquid .pnl{border-left:0;border-radius:18px;padding:12px 14px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);
+  html.liquid .pnl{border-left:0;border-radius:18px;padding:12px 14px;background:rgba(255,255,255,calc(.14*var(--pA,1)));border:1px solid rgba(255,255,255,.22);
     backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
   html.liquid .pnl h3{font-family:inherit;font-weight:600;font-size:12px;letter-spacing:.08em;color:rgba(255,255,255,.7)}
-  html.liquid #sys{padding:16px;border-radius:20px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);
+  html.liquid #sys{padding:16px;border-radius:20px;background:rgba(255,255,255,calc(.12*var(--pA,1)));border:1px solid rgba(255,255,255,.2);
     backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);width:196px}
   html.liquid .stat .hd b{font-family:inherit;font-weight:600;font-size:15px;letter-spacing:0}
   html.liquid .stat .bar{-webkit-mask:none;mask:none;border-radius:4px;background:rgba(255,255,255,.18)}
   html.liquid .stat .bar i{border-radius:4px;background:#fff}
   html.liquid .stat.hot .bar i{background:var(--ember)}
-  html.liquid #statpop,html.liquid #cfm{border-radius:18px;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.3);
+  html.liquid #statpop,html.liquid #cfm{border-radius:18px;background:rgba(255,255,255,calc(.18*var(--pA,1)));border:1px solid rgba(255,255,255,.3);
     backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}
   html.liquid #cfm button{border-radius:999px;font-family:inherit;font-weight:600;letter-spacing:0;color:#17325a;background:rgba(255,255,255,.9);border-color:transparent}
   html.liquid #cfm button:hover{background:#fff}
-  html.liquid #srcs a{border-radius:999px;color:#fff;background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.3)}
+  html.liquid #srcs a{border-radius:999px;color:#fff;background:rgba(255,255,255,calc(.16*var(--pA,1)));border-color:rgba(255,255,255,.3)}
   html.liquid #mem,html.liquid #logp{background:rgba(20,32,70,.5);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 
   /* ---------- Minimal mode: just the orb, like the iPhone app. Move the mouse to bring the controls back. ---------- */
@@ -211,6 +214,11 @@
     <select id="camsel"><option value="">System default</option></select>
     <label for="theme">Theme</label>
     <select id="theme"><option value="cyan">Cyan</option><option value="green">Green</option><option value="violet">Violet</option><option value="liquid">Liquid (like the iPhone app)</option><option value="rose">Rose</option></select>
+    <div id="winRow" class="hidden">
+      <label for="opac">Window transparency: <span id="opacV">100%</span> solid (lower lets your desktop show through; not visible in full screen)</label>
+      <input type="range" id="opac" min="10" max="100" step="5" value="100">
+      <label class="chk"><input type="checkbox" id="startwin"> Start in a window instead of full screen</label>
+    </div>
     <label for="city">Your city (for weather and local news)</label>
     <input id="city" placeholder="e.g. Austin, TX" maxlength="80" autocomplete="off">
     <label for="gkey">Guardian API key (optional, for news)</label>
@@ -293,7 +301,7 @@ import { GoogleGenAI, Modality } from "https://cdn.jsdelivr.net/npm/@google/gena
 
 const $ = id => document.getElementById(id);
 const TOKEN = "__REMYY_TOKEN__";              // filled in by remyy_server.py
-const APP_VERSION = "2.1.1";                        // bump this when you publish a new GitHub release
+const APP_VERSION = "2.2.0";                        // bump this when you publish a new GitHub release
 const UPDATE_REPO = "MsterBuilder/remyy-2";           // owner/name of the GitHub repository checked for new releases
 const HAS_MAC = !TOKEN.startsWith("__");       // true only when served by the helper
 const IDLE_MS = 90000;                         // go to standby after 90s of silence
@@ -1567,6 +1575,18 @@ try{ $("theme").value=localStorage.getItem("remyy_theme")||"cyan"; if(!$("theme"
 applyTheme($("theme").value);
 $("theme").onchange=()=>{ applyTheme($("theme").value); try{ localStorage.setItem("remyy_theme",$("theme").value); }catch{} };
 
+/* ---------- window transparency and start-in-window (the Mac app only) ---------- */
+let bgA=1;
+function applyOpacity(pct){ bgA=Math.max(.1,Math.min(1,(Number(pct)||100)/100)); document.documentElement.style.setProperty("--bgA",String(bgA)); document.documentElement.classList.toggle("seethru",bgA<1); document.documentElement.style.setProperty("--pA",String(.35+.65*bgA)); }   // panels fade too, but never below 35% so they stay readable
+if(window.REMYY_INPUT){
+  document.documentElement.classList.add("native");
+  $("winRow").classList.remove("hidden");
+  try{ const o=parseInt(localStorage.getItem("remyy_opacity")||"100",10); if(o>=10&&o<=100) $("opac").value=o; $("startwin").checked=localStorage.getItem("remyy_startwin")==="1"; }catch{}
+  $("opacV").textContent=$("opac").value+"%"; applyOpacity($("opac").value);
+  $("opac").oninput=()=>{ applyOpacity($("opac").value); $("opacV").textContent=$("opac").value+"%"; try{ localStorage.setItem("remyy_opacity",$("opac").value); }catch{} };
+  $("startwin").onchange=()=>{ try{ localStorage.setItem("remyy_startwin",$("startwin").checked?"1":"0"); }catch{} };
+}
+
 /* ---------- HUD canvas ---------- */
 const cv=$("hud"), g=cv.getContext("2d");
 let W=0,H=0,DPR=1;
@@ -1601,9 +1621,10 @@ function blobPath(cx,cy,base,tt,amp){
 }
 function drawLiquid(t,speaking){
   const tt=reduce?0:t, asleep=mode==="standby"||mode==="setup";
+  g.clearRect(0,0,W,H);
   const lg=g.createLinearGradient(0,0,W,H);
   lg.addColorStop(0,"rgb(41,61,117)"); lg.addColorStop(.5,"rgb(51,117,158)"); lg.addColorStop(1,"rgb(97,87,158)");
-  g.globalAlpha=1; g.fillStyle=lg; g.fillRect(0,0,W,H);
+  g.globalAlpha=bgA; g.fillStyle=lg; g.fillRect(0,0,W,H);
   const s=Math.min(W,H)/700, wx=Math.max(1,W/H);
   const blobs=[
     [[50,173,230],.50,280,Math.sin(tt*.25)*90,Math.cos(tt*.2)*120],
@@ -1618,6 +1639,7 @@ function drawLiquid(t,speaking){
     g.fillStyle=rg; g.fillRect(0,0,W,H);
   }
   g.fillStyle="rgba(255,255,255,.05)"; g.fillRect(0,0,W,H);
+  g.globalAlpha=1;
 
   const size=Math.min(W,H)*.46, u=size/280, cx=W/2, cy=H*.45, base=size/2*.74;
   const target=asleep?0:speaking?Math.max(aiL,.12):think>.5?.10+.05*Math.sin(t*4):(micOn?micL*.35:0);

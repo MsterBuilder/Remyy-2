@@ -247,7 +247,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         if #available(macOS 12.0, *) { web.underPageBackgroundColor = blue }
 
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 800),
-                          styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],   // the page fills the title bar area too, so it fades with the slider
                           backing: .buffered, defer: false)
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
@@ -646,11 +646,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        if !enteredFullScreen {                       // start full screen, like the Chrome version
+        // The page paints its own backdrop (so its transparency slider can fade it), so the window itself is see-through.
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        if web.responds(to: NSSelectorFromString("_setDrawsBackground:")) { web.setValue(false, forKey: "drawsBackground") }
+        if #available(macOS 12.0, *) { web.underPageBackgroundColor = .clear }
+        if !enteredFullScreen {                       // start full screen, like the Chrome version, unless "Start in a window" is ticked
             enteredFullScreen = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-                guard let w = self?.window, !w.styleMask.contains(.fullScreen) else { return }
-                w.toggleFullScreen(nil)
+            web.evaluateJavaScript("(function(){try{return localStorage.getItem('remyy_startwin')==='1'}catch(e){return false}})()") { [weak self] v, _ in
+                if (v as? Bool) == true { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    guard let w = self?.window, !w.styleMask.contains(.fullScreen) else { return }
+                    w.toggleFullScreen(nil)
+                }
             }
         }
     }
