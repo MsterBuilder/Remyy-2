@@ -438,6 +438,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             return ["ok": false, "error": "Remyy 2 is still in front, so nothing was typed or clicked. Say which app to use."]
         }
         let into = target.localizedName ?? "the front app"
+        let pid = target.processIdentifier
+        let axApp = AXUIElementCreateApplication(pid)
+        func focusedValue() -> String? {        // the text of the field that has the keyboard focus in the target app, if it shows one
+            var el: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(axApp, kAXFocusedUIElementAttribute as CFString, &el) == .success, let e = el else { return nil }
+            var v: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(e as! AXUIElement, kAXValueAttribute as CFString, &v) == .success else { return nil }
+            return v as? String
+        }
+        if action == "type_text" {              // wait for a window to type into (a new document can take a moment to open)
+            var hasWin = false
+            for _ in 0..<30 {
+                var w: CFTypeRef?
+                if AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute as CFString, &w) == .success, w != nil { hasWin = true; break }
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+            if !hasWin { return ["ok": false, "error": "\(into) has no window open to type into. Open a new document first (for example cmd+n in that app)."] }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
         let tap = CGEventTapLocation.cghidEventTap
         switch action {
         case "click_screen":
@@ -464,9 +483,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         case "type_text":
             let text = String((a["text"] as? String ?? "").prefix(500))
             if text.isEmpty { return ["ok": false, "error": "Nothing to type"] }
+            let before = focusedValue()
             for (i, line) in text.components(separatedBy: "\n").enumerated() {
                 if i > 0 {
-                    for d in [true, false] { CGEvent(keyboardEventSource: nil, virtualKey: 36, keyDown: d)?.post(tap: tap) }
+                    for d in [true, false] { CGEvent(keyboardEventSource: nil, virtualKey: 36, keyDown: d)?.postToPid(pid) }
                 }
                 let units = Array(line.utf16)
                 var start = 0
@@ -477,14 +497,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                             chunk.withUnsafeBufferPointer { buf in
                                 ev.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: buf.baseAddress)
                             }
-                            ev.post(tap: tap)
+                            ev.postToPid(pid)
                         }
                     }
                     start += 16
                     Thread.sleep(forTimeInterval: 0.01)
                 }
             }
-            return ["ok": true, "typed_chars": text.count, "typed_into": into]
+            Thread.sleep(forTimeInterval: 0.3)
+            if let b0 = before, let after = focusedValue(), after == b0 {
+                return ["ok": false, "error": "The keys were sent to \(into) but the text did not appear in the focused field. A dialog may be open there, or nothing that takes text is selected."]
+            }
+            return ["ok": true, "typed_chars": text.count, "typed_into": into, "checked": before != nil]
         case "press_key":
             let codes: [String: CGKeyCode] = [
                 "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12, "w": 13, "e": 14,
@@ -510,8 +534,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             for d in [true, false] {
                 let ev = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: d)
                 if !flags.isEmpty { ev?.flags = flags }
-                ev?.post(tap: tap)
+                ev?.postToPid(pid)
             }
+            Thread.sleep(forTimeInterval: 0.5)       // give the app a moment to react (a new window, a dialog) before the next step
             return ["ok": true, "pressed": key, "sent_to": into]
         default:
             return ["ok": false, "error": "Unknown action"]
