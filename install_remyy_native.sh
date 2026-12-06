@@ -15,6 +15,9 @@
 # Without a profile the app is built exactly as before and keeps its memory on this Mac only.
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
+APP_VER="$(sed -n 's/^const APP_VERSION = "\([0-9.]*\)".*/\1/p' "$HERE/remyy.html" | head -1)"   # the version lives in remyy.html
+[ -n "$APP_VER" ] || APP_VER="2.0.0"
+BUILD_NUM="$(echo "$APP_VER" | awk -F. '{printf "%d", $1*10000 + $2*100 + $3}')"
 DEST="${1:-$HOME/Applications}"
 APP="$DEST/Remyy 2.app"
 
@@ -105,8 +108,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
   <key>CFBundleExecutable</key><string>Remyy2</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleVersion</key><string>1</string>
-  <key>CFBundleShortVersionString</key><string>1.6.0</string>
+  <key>CFBundleVersion</key><string>$BUILD_NUM</string>
+  <key>CFBundleShortVersionString</key><string>$APP_VER</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSMicrophoneUsageDescription</key><string>Remyy 2 listens to you through the microphone.</string>
