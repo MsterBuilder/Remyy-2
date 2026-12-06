@@ -28,7 +28,7 @@ PORT = 8000
 
 MEM_DIR = Path.home() / ".remyy"
 MEM_FILE = MEM_DIR / "memory.json"
-APP_RE = re.compile(r"[\w .&+\-()']{1,60}")
+APP_RE = re.compile(r"[\w&(][\w .&+\-()']{0,59}")   # never starts with "-" (osascript would read it as an option)
 
 
 # ---------------- memory file ----------------
@@ -265,7 +265,7 @@ def osa(*lines, args=(), lang=None, timeout=10):
     cmd = ["osascript"] + (["-l", lang] if lang else [])
     for line in lines:
         cmd += ["-e", line]
-    cmd += [str(a) for a in args]
+    cmd += [safe_arg(a) for a in args]        # an argument starting with "-" would be read as an option, such as -e (more script)
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
     out = (r.stdout or "").strip()
     if r.returncode != 0:
@@ -433,7 +433,7 @@ def as_lines(script):
 def safe_arg(s):
     """osascript would read an argument starting with '-' as an option."""
     s = str(s)
-    return " " + s if s.startswith("-") else s
+    return " " + s if s.startswith("-") else s      # safe to apply twice: " -x" no longer starts with "-"
 
 
 AS_HELPERS = """
@@ -1162,9 +1162,19 @@ HOME = Path.home()
 CONTROL_LOG = MEM_DIR / "control.log"
 GRANTS = {}
 GRANT_LOCK = threading.Lock()
-DENY_DIRS = [HOME / ".ssh", HOME / ".gnupg", HOME / ".aws", HOME / ".kube", HOME / ".docker",
-             HOME / ".config" / "gcloud", HOME / ".config" / "gh", HOME / "Library" / "Keychains", MEM_DIR]
-DENY_NAME = re.compile(r"(^\.env($|\.)|^id_(rsa|dsa|ecdsa|ed25519)|\.(pem|p12|pfx|key|keychain|keychain-db)$)", re.I)
+_LIB = HOME / "Library"
+DENY_DIRS = [HOME / ".ssh", HOME / ".gnupg", HOME / ".aws", HOME / ".kube", HOME / ".docker", HOME / ".azure", HOME / ".gcloud",
+             HOME / ".config" / "gcloud", HOME / ".config" / "gh", HOME / ".config" / "op", HOME / ".password-store",
+             HOME / ".local" / "share" / "keyrings", HOME / ".mozilla", MEM_DIR,
+             _LIB / "Keychains", _LIB / "Cookies", _LIB / "Messages", _LIB / "Mail", _LIB / "Accounts", _LIB / "IdentityServices",
+             _LIB / "Group Containers", _LIB / "Containers", _LIB / "Safari",
+             _LIB / "Application Support" / "Google" / "Chrome", _LIB / "Application Support" / "Firefox",
+             _LIB / "Application Support" / "BraveSoftware", _LIB / "Application Support" / "Microsoft Edge",
+             _LIB / "Application Support" / "Arc", _LIB / "Application Support" / "com.apple.TCC",
+             _LIB / "Application Support" / "1Password", _LIB / "Application Support" / "Bitwarden"]
+DENY_NAME = re.compile(r"(^\.env($|\.)|^id_(rsa|dsa|ecdsa|ed25519)|\.(pem|p12|pfx|key|keychain|keychain-db|kdbx|ovpn)$"
+                       r"|^\.(netrc|git-credentials|npmrc|pypirc|pgpass|my\.cnf|vault-token|terraformrc|s3cfg|boto)$"
+                       r"|^\.(zsh|bash|sh|python|node_repl|psql|mysql)_history$|^credentials(\.json)?$|^(secrets?|tokens?)\.(json|ya?ml|txt|toml)$)", re.I)
 SHELL_BIN = "/bin/zsh" if os.path.exists("/bin/zsh") else "/bin/sh"
 SUDO_RE = re.compile(r"(^|[;&|(`]|\$\()\s*(sudo|doas)\b")
 

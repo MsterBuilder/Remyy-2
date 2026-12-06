@@ -309,7 +309,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     // MARK: web view
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard isLocal(message.frameInfo.request.url),
+        guard isOwnPage(message.frameInfo.request.url),
               let body = message.body as? [String: Any], let cmd = body["cmd"] as? String else { return }
         if message.name == "remyyInput" {
             runInput(body)
@@ -655,6 +655,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         }
     }
 
+    /// True only for Remyy 2's own page: http on localhost or 127.0.0.1 at Remyy 2's port.
+    func isOwnPage(_ url: URL?) -> Bool {
+        guard let u = url, u.scheme == "http", let h = u.host, h == "localhost" || h == "127.0.0.1" else { return false }
+        return u.port == port
+    }
+
     func isLocal(_ url: URL?) -> Bool {
         guard let h = url?.host else { return true }
         return h == "localhost" || h == "127.0.0.1"
@@ -688,7 +694,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
                  initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
                  decisionHandler: @escaping (WKPermissionDecision) -> Void) {
-        decisionHandler(origin.host == "localhost" || origin.host == "127.0.0.1" ? .grant : .deny)
+        decisionHandler((origin.host == "localhost" || origin.host == "127.0.0.1") && origin.port == port && origin.protocol == "http" ? .grant : .deny)
     }
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
