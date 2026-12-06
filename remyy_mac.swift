@@ -306,10 +306,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         if message.name == "remyyAX" {
             // Remyy 2's helper clicks and types for you. macOS only lists an app under Privacy & Security > Accessibility
             // (and Screen Recording) once it has asked, so ask here, once per launch, when control is switched on.
-            if !askedPermissions {
+            if !askedPermissions || (body["force"] as? Bool) == true {
                 askedPermissions = true
                 let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
                 _ = AXIsProcessTrustedWithOptions(opts)
+                if !CGPreflightPostEventAccess() { _ = CGRequestPostEventAccess() }      // macOS 27: control of other apps is "System & App Protection Override"
+                if (body["force"] as? Bool) == true, let u = URL(string: "x-apple.systempreferences:com.apple.preference.security") { NSWorkspace.shared.open(u) }
                 if !CGPreflightScreenCaptureAccess() { _ = CGRequestScreenCaptureAccess() }
             }
             return

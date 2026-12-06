@@ -22,7 +22,7 @@ Off by default. Tick **Remyy 2** on the setup screen to turn it on.
 
 **Log.** Every use, including refusals, is written to `~/.remyy/control.log`. Typed and copied text is recorded only by length.
 
-**Permissions.** For clicking and typing, allow Remyy under System Settings > Privacy & Security > Accessibility. For "look at the screen" to find things to click, allow Screen Recording. Name the app when asking Remyy to click or type: Remyy brings it to the front first, because its own window may cover the screen.
+**Permissions.** Clicking and typing need macOS to let Remyy 2 control other apps. On **macOS 27** this is **System Settings > Privacy & Security > System & App Protection Override** (the Accessibility pane there is now only for screen readers and voice control tools). Press **+**, add Remyy 2, then either choose the apps it may control (set them to "At Any Time" if you do not want a prompt each time) or use the full override. On older macOS it is Privacy & Security > Accessibility. Restart Remyy 2 afterwards; "Run self-check" in setup shows whether it is allowed. "Look at the screen" to find things to click also needs Screen Recording. Name the app when you ask Remyy to click or type: Remyy brings it to the front first, because its own window may cover the screen.
 
 **Limits.** This is a convenience for a person talking to their own Mac, not a sandbox. An approved command can do anything you could do in Terminal short of `sudo`, so approve only what you understand.
 

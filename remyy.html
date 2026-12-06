@@ -316,7 +316,8 @@ let ctxIn=null, ctxOut=null, micStream=null, camStream=null;
 let anIn=null, anOut=null, outGain=null, nextT=0, sources=new Set();
 let micOn=true, camOn=false, frameTimer=null, camAvailable=false, rec=null;
 let youTxt="", aiTxt="", lastSpk="", lastClose="";
-const CTL_READ=new Set(["list_files","read_file"]);
+const CTL_READ=new Set(["list_files","read_file","control_status"]);
+let askMac=()=>{};
 const CTL_ASK=new Set(["run_command","write_file","make_folder","move_file","copy_file","trash_file","open_path","get_clipboard","set_clipboard","click_screen","type_text","press_key"]);
 let controlOn=false; try{ controlOn=localStorage.getItem("remyy_control")==="1"; }catch{}
 let themeRGB=[94,231,255], pendingCfm=null, cfmOn=new Set(["quit_app","add_calendar_event","add_note","add_reminder","complete_reminder","sleep_display"]);
@@ -1390,7 +1391,7 @@ const CFM_ACTIONS=[["quit_app","Quitting an app"],["add_calendar_event","Adding 
 (function(){
   if(!HAS_MAC){ $("ctlRow").classList.add("hidden"); return; }
   $("ctlOn").checked=controlOn;
-  const askMac=()=>{ try{ window.webkit.messageHandlers.remyyAX.postMessage({cmd:"prompt"}); }catch{} };   // native app: make macOS list Remyy 2 under Accessibility and Screen Recording
+  askMac=(force)=>{ try{ window.webkit.messageHandlers.remyyAX.postMessage({cmd:"prompt",force:!!force}); }catch{} };   // native app: make macOS list Remyy 2 under Accessibility and Screen Recording
   $("ctlOn").onchange=()=>{ controlOn=$("ctlOn").checked; try{ localStorage.setItem("remyy_control",controlOn?"1":"0"); }catch{} if(controlOn) askMac(); };
   if(controlOn) askMac();
 })();
@@ -1703,6 +1704,11 @@ $("chkbtn").onclick=async()=>{
     gk?test("Guardian",mac("guardian_search",{query:"news",key:gk},"key works")):Promise.resolve(row("Guardian")(null,"no key (optional)")),
     nk?test("NewsData.io",mac("newsdata_search",{query:"news",key:nk},"key works")):Promise.resolve(row("NewsData.io")(null,"no key (optional)")),
     test("Sports scores",mac("sports_scores",{league:"nba"},"ESPN feed reachable")),
+    ...($("ctlOn").checked&&HAS_MAC?[
+      test("Remyy 2: clicking and typing",async()=>{ const r=await macCall("control_status",{}); if(r&&r.accessibility) return {ok:true,msg:"allowed"};
+        askMac(true); return {ok:false,msg:"not allowed yet. macOS 27: System Settings > Privacy & Security > System & App Protection Override, press + to add Remyy 2 and choose the apps it may control (older macOS: Accessibility). Then restart Remyy 2"}; }),
+      test("Remyy 2: screen recording",async()=>{ const r=await macCall("control_status",{}); return r&&r.screen_recording?{ok:true,msg:"allowed"}:{ok:false,msg:"not allowed yet (needed only for finding things to click). Privacy & Security > Screen & System Audio Recording"}; })
+    ]:[]),
     test("Weather",async()=>{ const r=await getWeather(userCity()||"New York, NY"); return r&&r.ok?{ok:true,msg:"working"}:{ok:false,msg:String((r&&r.error)||"failed").slice(0,120)}; }),
     test("Wikipedia",async()=>{ const r=await fetch("https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=test&srlimit=1&format=json&origin=*"); return r.ok?{ok:true,msg:"working"}:{ok:false,msg:"HTTP "+r.status}; })
   ]);

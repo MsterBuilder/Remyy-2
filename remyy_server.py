@@ -1268,7 +1268,7 @@ def need_accessibility():
             return None
     except Exception:
         pass
-    return {"ok": False, "error": "Allow Remyy under System Settings, Privacy and Security, Accessibility, then try again."}
+    return {"ok": False, "error": "Allow Remyy 2 under System Settings > Privacy & Security > System & App Protection Override (macOS 27) or Accessibility (older macOS), then restart Remyy 2."}
 
 
 def _front(a):
@@ -1351,7 +1351,26 @@ def press_key(a):
     return {"ok": True, "pressed": key, "modifiers": a.get("modifiers") or []}
 
 
-CONTROL_READ = {"list_files": list_files, "read_file": read_file}
+def control_status(_a):
+    st = {"ok": True, "accessibility": False, "post_event": False, "screen_recording": False}
+    try:
+        ax = ctypes.CDLL(ctypes.util.find_library("ApplicationServices"))
+        ax.AXIsProcessTrusted.restype = ctypes.c_bool
+        st["accessibility"] = bool(ax.AXIsProcessTrusted())
+    except Exception:
+        pass
+    try:
+        cg = ctypes.CDLL(ctypes.util.find_library("CoreGraphics"))
+        cg.CGPreflightScreenCaptureAccess.restype = ctypes.c_bool
+        st["screen_recording"] = bool(cg.CGPreflightScreenCaptureAccess())
+        cg.CGPreflightPostEventAccess.restype = ctypes.c_bool
+        st["post_event"] = bool(cg.CGPreflightPostEventAccess())
+    except Exception:
+        pass
+    return st
+
+
+CONTROL_READ = {"list_files": list_files, "read_file": read_file, "control_status": control_status}
 CONTROL_CHANGING = {"run_command": run_command, "write_file": write_file, "make_folder": make_folder, "move_file": move_file,
                     "copy_file": copy_file, "trash_file": trash_file, "open_path": open_path, "get_clipboard": get_clipboard,
                     "set_clipboard": set_clipboard, "click_screen": click_screen, "type_text": type_text, "press_key": press_key}
