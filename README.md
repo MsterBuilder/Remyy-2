@@ -35,6 +35,8 @@ A voice assistant with a glowing HUD for your Mac. Talk to it, and it talks back
 ![Remyy live view](docs/screenshot-live.png)
 *Screenshot uses sample data.*
 
+**Don't ask first (optional).** Under the Remyy 2 switch in setup there is a second switch that lets Remyy 2 carry out changing actions without the Allow card. It is off by default, and turning it on takes a click on a warning (a script on the page can't switch it on). While it is on, an orange "auto-approve on" tag shows next to the status. The hard limits stay: home folder only, credential folders blocked, no sudo, Trash instead of delete, and every action is written to `~/.remyy/control.log`, marked "auto-approved, no card". Switch it off in setup at any time.
+
 **How clicking and typing work on macOS 27.** macOS trusts the app you add under System & App Protection Override, so Remyy 2 posts the clicks and key presses itself instead of asking the helper. It still needs the same one-time approval: before it acts, the app asks the helper to confirm the grant you just gave for that exact action. No grant, no click.
 
 ## What it does

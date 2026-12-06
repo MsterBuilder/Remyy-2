@@ -1510,6 +1510,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/approve":
             if req.get("action") not in CONTROL_CHANGING:
                 return self._send(400, '{"ok":false,"error":"nothing to approve"}')
+            if req.get("auto") is True:       # the user switched on "don't ask first": keep a clear trace in the log
+                control_log(req["action"] + " (auto-approved, no card)", args, {"ok": True})
             return self._send(200, json.dumps({"ok": True, "grant": make_grant(req["action"], args)}))
 
         if req.get("action") == "consume_grant":      # the native app asks this before it clicks or types itself
