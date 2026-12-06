@@ -217,6 +217,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         config.userContentController.addUserScript(WKUserScript(source: speechShim, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController.add(self, name: "remyySR")
         config.userContentController.add(self, name: "remyyAX")
+        config.userContentController.add(self, name: "remyyInput")
+        config.userContentController.addUserScript(WKUserScript(source: "window.REMYY_INPUT = true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         if iCloudOn {
             config.userContentController.addUserScript(WKUserScript(source: "window.REMYY_KV = true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
             config.userContentController.add(self, name: "remyyKV")
@@ -303,6 +305,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard isLocal(message.frameInfo.request.url),
               let body = message.body as? [String: Any], let cmd = body["cmd"] as? String else { return }
+        if message.name == "remyyInput" {
+            runInput(body)
+            return
+        }
         if message.name == "remyyAX" {
             // Remyy 2's helper clicks and types for you. macOS only lists an app under Privacy & Security > Accessibility
             // (and Screen Recording) once it has asked, so ask here, once per launch, when control is switched on.
@@ -329,6 +335,144 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         }
         guard message.name == "remyySR" else { return }
         if cmd == "start" { wake.start() } else if cmd == "stop" { wake.stop() }
+    }
+
+    // MARK: clicking and typing, done by the app itself
+    // macOS grants "control of other apps" to the app you added in System & App Protection Override, so the app (not the
+    // Python helper) posts the clicks and keys. It first asks the helper to confirm the one-time grant that the page got
+    // after you clicked Allow on the exact action; without it nothing happens.
+    func runInput(_ body: [String: Any]) {
+        guard let id = body["id"] as? Int, let action = body["action"] as? String else { return }
+        let args = body["args"] as? [String: Any] ?? [:]
+        let verify = body["verify"] as? String ?? ""
+        DispatchQueue.global().async {
+            var result: [String: Any]
+            if action == "control_status" {
+                result = ["ok": true, "by": "app", "accessibility": AXIsProcessTrusted(), "post_event": CGPreflightPostEventAccess(),
+                          "screen_recording": CGPreflightScreenCaptureAccess()]
+            } else if !["click_screen", "type_text", "press_key"].contains(action) {
+                result = ["ok": false, "error": "Unknown action"]
+            } else if !self.consumeGrant(verify) {
+                result = ["ok": false, "error": "This needs the user's approval first."]
+            } else {
+                result = self.performInput(action, args)
+            }
+            let data = (try? JSONSerialization.data(withJSONObject: result)) ?? Data("{}".utf8)
+            let js = String(data: data, encoding: .utf8) ?? "{}"
+            DispatchQueue.main.async {
+                self.web.evaluateJavaScript("window.__remyyInput && window.__remyyInput.done(\(id), \(js))", completionHandler: nil)
+            }
+        }
+    }
+
+    func consumeGrant(_ body: String) -> Bool {
+        guard !body.isEmpty, let url = URL(string: "http://127.0.0.1:\(port)/api/mac") else { return false }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = Data(body.utf8)
+        req.timeoutInterval = 5
+        var ok = false
+        let sem = DispatchSemaphore(value: 0)
+        URLSession.shared.dataTask(with: req) { data, _, _ in
+            if let d = data, let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any], (j["ok"] as? Bool) == true { ok = true }
+            sem.signal()
+        }.resume()
+        sem.wait()
+        return ok
+    }
+
+    func performInput(_ action: String, _ a: [String: Any]) -> [String: Any] {
+        if !AXIsProcessTrusted() {
+            return ["ok": false, "error": "Allow Remyy 2 under System Settings > Privacy & Security > System & App Protection Override, then restart Remyy 2."]
+        }
+        if let app = (a["app"] as? String)?.trimmingCharacters(in: .whitespaces), !app.isEmpty {
+            guard app.range(of: "^[\\w .&+\\-()']{1,60}$", options: .regularExpression) != nil else { return ["ok": false, "error": "Invalid application name"] }
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+            p.arguments = ["-a", app]
+            try? p.run()
+            p.waitUntilExit()
+            Thread.sleep(forTimeInterval: 0.6)
+        }
+        let tap = CGEventTapLocation.cghidEventTap
+        switch action {
+        case "click_screen":
+            guard let x = (a["x"] as? NSNumber)?.doubleValue, let y = (a["y"] as? NSNumber)?.doubleValue, x >= 0, x <= 1000, y >= 0, y <= 1000 else {
+                return ["ok": false, "error": "x and y are 0 to 1000 across the main display"]
+            }
+            let b = CGDisplayBounds(CGMainDisplayID())
+            let pt = CGPoint(x: b.minX + x / 1000 * b.width, y: b.minY + y / 1000 * b.height)
+            let right = (a["button"] as? String)?.lowercased() == "right"
+            let btn: CGMouseButton = right ? .right : .left
+            let types: [CGEventType] = right ? [.rightMouseDown, .rightMouseUp] : [.leftMouseDown, .leftMouseUp]
+            CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: pt, mouseButton: btn)?.post(tap: tap)
+            Thread.sleep(forTimeInterval: 0.05)
+            let clicks = (a["double"] as? Bool) == true ? 2 : 1
+            for n in 1...clicks {
+                for t in types {
+                    let ev = CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: pt, mouseButton: btn)
+                    ev?.setIntegerValueField(.mouseEventClickState, value: Int64(n))
+                    ev?.post(tap: tap)
+                }
+                Thread.sleep(forTimeInterval: 0.05)
+            }
+            return ["ok": true, "clicked": [Int(pt.x), Int(pt.y)]]
+        case "type_text":
+            let text = String((a["text"] as? String ?? "").prefix(500))
+            if text.isEmpty { return ["ok": false, "error": "Nothing to type"] }
+            for (i, line) in text.components(separatedBy: "\n").enumerated() {
+                if i > 0 {
+                    for d in [true, false] { CGEvent(keyboardEventSource: nil, virtualKey: 36, keyDown: d)?.post(tap: tap) }
+                }
+                let units = Array(line.utf16)
+                var start = 0
+                while start < units.count {
+                    let chunk = Array(units[start..<min(start + 16, units.count)])
+                    for d in [true, false] {
+                        if let ev = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: d) {
+                            chunk.withUnsafeBufferPointer { buf in
+                                ev.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: buf.baseAddress)
+                            }
+                            ev.post(tap: tap)
+                        }
+                    }
+                    start += 16
+                    Thread.sleep(forTimeInterval: 0.01)
+                }
+            }
+            return ["ok": true, "typed_chars": text.count]
+        case "press_key":
+            let codes: [String: CGKeyCode] = [
+                "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12, "w": 13, "e": 14,
+                "r": 15, "y": 16, "t": 17, "o": 31, "u": 32, "i": 34, "p": 35, "l": 37, "j": 38, "k": 40, "n": 45, "m": 46,
+                "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23, "9": 25, "7": 26, "8": 28, "0": 29,
+                "return": 36, "enter": 36, "tab": 48, "space": 49, "delete": 51, "backspace": 51, "escape": 53, "esc": 53,
+                "left": 123, "right": 124, "down": 125, "up": 126, "home": 115, "end": 119, "pageup": 116, "pagedown": 121,
+                "forwarddelete": 117]
+            let key = (a["key"] as? String ?? "").lowercased().trimmingCharacters(in: .whitespaces)
+            guard let code = codes[key] else {
+                return ["ok": false, "error": "Unknown key. Use a letter, digit, return, tab, space, delete, escape, an arrow, home, end, pageup or pagedown."]
+            }
+            var flags = CGEventFlags()
+            for m in (a["modifiers"] as? [String]) ?? [] {
+                switch m.lowercased() {
+                case "cmd", "command": flags.insert(.maskCommand)
+                case "shift": flags.insert(.maskShift)
+                case "option", "alt": flags.insert(.maskAlternate)
+                case "ctrl", "control": flags.insert(.maskControl)
+                default: return ["ok": false, "error": "Modifiers can be cmd, shift, option or ctrl"]
+                }
+            }
+            for d in [true, false] {
+                let ev = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: d)
+                if !flags.isEmpty { ev?.flags = flags }
+                ev?.post(tap: tap)
+            }
+            return ["ok": true, "pressed": key]
+        default:
+            return ["ok": false, "error": "Unknown action"]
+        }
     }
 
     /// The iCloud memory blob as a JavaScript string literal (nil when there is none).

@@ -35,6 +35,8 @@ A voice assistant with a glowing HUD for your Mac. Talk to it, and it talks back
 ![Remyy live view](docs/screenshot-live.png)
 *Screenshot uses sample data.*
 
+**How clicking and typing work on macOS 27.** macOS trusts the app you add under System & App Protection Override, so Remyy 2 posts the clicks and key presses itself instead of asking the helper. It still needs the same one-time approval: before it acts, the app asks the helper to confirm the grant you just gave for that exact action. No grant, no click.
+
 ## What it does
 
 - **Live voice conversation** with interruption, using the Gemini Live API. Pick a voice and preview it.

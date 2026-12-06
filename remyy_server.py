@@ -579,25 +579,41 @@ WINDOW_JS = """function run(argv) {
 }"""
 
 
+_APP_LOCKS = {"Calendar": threading.Lock(), "Reminders": threading.Lock(), "Notes": threading.Lock()}
+
+
 def run_as(script, args=(), timeout=40):
     """Run an AppleScript. Calendar, Reminders and Notes get launched by scripting them, so if one was not
-    already open it is quit again afterwards (a failed or slow script still closes it)."""
+    already open it is quit again afterwards (a failed or slow script still closes it). Calls for the same app
+    run one at a time, so one call can never quit the app while another is still using it."""
     m = re.search(r'tell application "(Calendar|Reminders|Notes)"', script)
     app = m.group(1) if m else None
-    was_running = True
-    if app:
+    if not app:
+        return osa(*as_lines(script + AS_HELPERS), args=[safe_arg(a) for a in args], timeout=timeout)
+    with _APP_LOCKS[app]:
         try:
             was_running = osa('return (application "%s" is running) as text' % app, timeout=5) == "true"
         except Exception:
             was_running = True            # unsure: leave the app alone
-    try:
-        return osa(*as_lines(script + AS_HELPERS), args=[safe_arg(a) for a in args], timeout=timeout)
-    finally:
-        if app and not was_running:
+        try:
             try:
-                osa('tell application "%s" to quit' % app, timeout=8)
-            except Exception:
-                pass
+                return osa(*as_lines(script + AS_HELPERS), args=[safe_arg(a) for a in args], timeout=timeout)
+            except Exception as e:
+                if "-600" not in str(e):
+                    raise
+                # macOS says the app is not running (it was still starting up): launch it and try once more
+                try:
+                    osa('tell application "%s" to launch' % app, timeout=10)
+                    time.sleep(2)
+                except Exception:
+                    pass
+                return osa(*as_lines(script + AS_HELPERS), args=[safe_arg(a) for a in args], timeout=timeout)
+        finally:
+            if not was_running:
+                try:
+                    osa('tell application "%s" to quit' % app, timeout=8)
+                except Exception:
+                    pass
 
 
 def parse_records(out, nfields):
@@ -1480,6 +1496,13 @@ class Handler(BaseHTTPRequestHandler):
             if req.get("action") not in CONTROL_CHANGING:
                 return self._send(400, '{"ok":false,"error":"nothing to approve"}')
             return self._send(200, json.dumps({"ok": True, "grant": make_grant(req["action"], args)}))
+
+        if req.get("action") == "consume_grant":      # the native app asks this before it clicks or types itself
+            act = args.get("for")
+            inner = args.get("args") if isinstance(args.get("args"), dict) else {}
+            ok = act in CONTROL_CHANGING and check_grant(act, inner, req.get("grant"))
+            control_log(f"{act} (run by the app)", inner, {"ok": ok, "error": "refused: no approval"})
+            return self._send(200, json.dumps({"ok": bool(ok)}))
 
         fn = ACTIONS.get(req.get("action"))
         if not fn:

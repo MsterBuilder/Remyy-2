@@ -98,6 +98,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleSupportedPlatforms</key><array><string>MacOSX</string></array>
   <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
   <key>CFBundleName</key><string>Remyy 2</string>
   <key>CFBundleDisplayName</key><string>Remyy 2</string>
