@@ -66,9 +66,11 @@ PY
 fi
 
 mkdir -p "$DEST"
-# quit a running native Remyy so its files can be replaced
-for id in local.remyy2.native "$BUNDLE_ID"; do osascript -e "tell application id \"$id\" to quit" >/dev/null 2>&1 || true; done
-sleep 0.5
+# quit a running Remyy 2 only when this build replaces an installed copy (a release build goes to a temporary folder)
+if [ -d "$DEST/Remyy 2.app" ]; then
+  for id in local.remyy2.native "$BUNDLE_ID"; do osascript -e "tell application id \"$id\" to quit" >/dev/null 2>&1 || true; done
+  sleep 0.5
+fi
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
