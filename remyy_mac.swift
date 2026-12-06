@@ -113,6 +113,15 @@ final class WakeListener {
     }
 }
 
+/// A thin strip across the top of the page that drags the window (the page runs under the title bar, so the web view would
+/// otherwise swallow the clicks). Double-click zooms the window, like a normal title bar.
+final class DragStrip: NSView {
+    override var mouseDownCanMoveWindow: Bool { true }
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2 { window?.performZoom(nil) } else { window?.performDrag(with: event) }
+    }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandler {
     var window: NSWindow!
     var web: WKWebView!
@@ -254,6 +263,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         window.backgroundColor = blue
         window.collectionBehavior = [.fullScreenPrimary]
         window.contentView = web
+        let strip = DragStrip()
+        strip.translatesAutoresizingMaskIntoConstraints = false
+        web.addSubview(strip)
+        NSLayoutConstraint.activate([
+            strip.topAnchor.constraint(equalTo: web.topAnchor),
+            strip.leadingAnchor.constraint(equalTo: web.leadingAnchor),
+            strip.trailingAnchor.constraint(equalTo: web.trailingAnchor),
+            strip.heightAnchor.constraint(equalToConstant: 20)
+        ])
         window.delegate = self
         window.center()
         window.setFrameAutosaveName("Remyy2Main")      // remembers the window size and position
