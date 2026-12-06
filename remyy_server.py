@@ -595,6 +595,21 @@ def run_as(script, args=(), timeout=40):
             was_running = osa('return (application "%s" is running) as text' % app, timeout=5) == "true"
         except Exception:
             was_running = True            # unsure: leave the app alone
+        if not was_running:
+            # start the app the normal way (in the background) and wait until it really is up; scripting an app that is
+            # not running yet can answer "Application isn't running (-600)" on newer macOS
+            try:
+                subprocess.run(["/usr/bin/open", "-g", "-j", "-a", app], timeout=10, capture_output=True)
+            except Exception:
+                pass
+            for _ in range(25):
+                try:
+                    if osa('return (application "%s" is running) as text' % app, timeout=5) == "true":
+                        break
+                except Exception:
+                    pass
+                time.sleep(0.4)
+            time.sleep(1)
         try:
             try:
                 return osa(*as_lines(script + AS_HELPERS), args=[safe_arg(a) for a in args], timeout=timeout)
