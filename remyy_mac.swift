@@ -356,8 +356,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             if action == "control_status" {
                 result = ["ok": true, "by": "app", "accessibility": AXIsProcessTrusted(), "post_event": CGPreflightPostEventAccess(),
                           "screen_recording": CGPreflightScreenCaptureAccess()]
-            } else if !["click_screen", "type_text", "press_key"].contains(action) {
+            } else if !["click_screen", "type_text", "press_key", "move_window"].contains(action) {
                 result = ["ok": false, "error": "Unknown action"]
+            } else if action == "move_window" {         // only moves a window to another display: needs no click-by-click approval
+                result = self.moveWindow(args)
             } else if !self.consumeGrant(verify) {
                 result = ["ok": false, "error": "This needs the user's approval first."]
             } else {
@@ -386,6 +388,94 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         }.resume()
         sem.wait()
         return ok
+    }
+
+    // MARK: displays and window placement
+    // Display 1 is the main display (the one with the menu bar); the others follow left to right.
+    // Rectangles are global points with the origin at the top-left of the main display, like clicks and window positions.
+    struct Disp { let number: Int; let frame: CGRect; let visible: CGRect }
+
+    func displayList() -> [Disp] {
+        let screens = DispatchQueue.main.sync { NSScreen.screens }
+        guard let first = screens.first else { return [] }
+        let mh = first.frame.height
+        func top(_ r: CGRect) -> CGRect { CGRect(x: r.minX, y: mh - r.maxY, width: r.width, height: r.height) }
+        let items = screens.map { (top($0.frame), top($0.visibleFrame)) }
+        let rest = items.dropFirst().sorted { ($0.0.minX, $0.0.minY) < ($1.0.minX, $1.0.minY) }
+        return ([items[0]] + rest).enumerated().map { Disp(number: $0.offset + 1, frame: $0.element.0, visible: $0.element.1) }
+    }
+
+    func moveWindow(_ a: [String: Any]) -> [String: Any] {
+        if !AXIsProcessTrusted() {
+            return ["ok": false, "error": "Allow Remyy 2 under System Settings > Privacy & Security > System & App Protection Override, then restart Remyy 2."]
+        }
+        let name = (a["app"] as? String)?.trimmingCharacters(in: .whitespaces) ?? ""
+        guard name.range(of: "^[\\w .&+\\-()']{1,60}$", options: .regularExpression) != nil else { return ["ok": false, "error": "Invalid application name"] }
+        let ds = displayList()
+        guard let dn = (a["display"] as? NSNumber)?.intValue, dn >= 1, dn <= ds.count else {
+            return ["ok": false, "error": "Say which display to use, 1 to \(ds.count)"]
+        }
+        let area = ds[dn - 1].visible
+        let n = name.lowercased()
+        func names(_ x: NSRunningApplication) -> (String, String) {
+            ((x.localizedName ?? "").lowercased(), (x.bundleURL?.deletingPathExtension().lastPathComponent ?? "").lowercased())
+        }
+        var win: AXUIElement?
+        var appFound = false
+        for _ in 0..<30 {                       // the app may still be starting, so wait up to 6 s for a window
+            let apps = DispatchQueue.main.sync { NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular } }
+            let hit = apps.first { names($0).0 == n || names($0).1 == n } ?? apps.first { names($0).0.contains(n) || names($0).1.contains(n) }
+            if let app = hit {
+                appFound = true
+                let ax = AXUIElementCreateApplication(app.processIdentifier)
+                var w: CFTypeRef?
+                if AXUIElementCopyAttributeValue(ax, kAXFocusedWindowAttribute as CFString, &w) == .success, let f = w {
+                    win = (f as! AXUIElement); break
+                }
+                var ws: CFTypeRef?
+                if AXUIElementCopyAttributeValue(ax, kAXWindowsAttribute as CFString, &ws) == .success, let arr = ws as? [AXUIElement], let first = arr.first {
+                    win = first; break
+                }
+            }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        guard let window = win else {
+            return ["ok": false, "error": appFound ? "\(name) has no window to move" : "\(name) is not running. Open it first."]
+        }
+        func setPos(_ p: CGPoint) -> Bool {
+            var pt = p
+            guard let v = AXValueCreate(.cgPoint, &pt) else { return false }
+            return AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, v) == .success
+        }
+        func setSize(_ s: CGSize) {
+            var sz = s
+            if let v = AXValueCreate(.cgSize, &sz) { _ = AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, v) }
+        }
+        func currentSize() -> CGSize {
+            var sv: CFTypeRef?
+            var sz = CGSize.zero
+            if AXUIElementCopyAttributeValue(window, kAXSizeAttribute as CFString, &sv) == .success, let v = sv { AXValueGetValue(v as! AXValue, .cgSize, &sz) }
+            return sz
+        }
+        func currentPos() -> CGPoint {
+            var pv: CFTypeRef?
+            var pt = CGPoint.zero
+            if AXUIElementCopyAttributeValue(window, kAXPositionAttribute as CFString, &pv) == .success, let v = pv { AXValueGetValue(v as! AXValue, .cgPoint, &pt) }
+            return pt
+        }
+        let fill = (a["fill"] as? Bool) == true
+        var size = currentSize()
+        if fill || size.width <= 0 || size.height <= 0 { size = area.size }
+        size = CGSize(width: min(size.width, area.width), height: min(size.height, area.height))
+        let origin = fill ? area.origin : CGPoint(x: area.minX + (area.width - size.width) / 2, y: area.minY + (area.height - size.height) / 2)
+        if !setPos(origin) {
+            return ["ok": false, "error": "\(name) would not let its window move (it may be full screen; leave full screen first)"]
+        }
+        setSize(size)
+        _ = setPos(origin)                      // some apps shift the window when it resizes, so place it once more
+        _ = AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+        let at = currentPos(), now = currentSize()
+        return ["ok": true, "moved": name, "display": dn, "x": Int(at.x), "y": Int(at.y), "width": Int(now.width), "height": Int(now.height)]
     }
 
     func performInput(_ action: String, _ a: [String: Any]) -> [String: Any] {
@@ -461,9 +551,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         switch action {
         case "click_screen":
             guard let x = (a["x"] as? NSNumber)?.doubleValue, let y = (a["y"] as? NSNumber)?.doubleValue, x >= 0, x <= 1000, y >= 0, y <= 1000 else {
-                return ["ok": false, "error": "x and y are 0 to 1000 across the main display"]
+                return ["ok": false, "error": "x and y are 0 to 1000 across the display"]
             }
-            let b = CGDisplayBounds(CGMainDisplayID())
+            var b = CGDisplayBounds(CGMainDisplayID())
+            if let dn = (a["display"] as? NSNumber)?.intValue {
+                let ds = displayList()
+                guard dn >= 1, dn <= ds.count else { return ["ok": false, "error": "There is no display \(dn); this Mac has \(ds.count)"] }
+                b = ds[dn - 1].frame
+            }
             let pt = CGPoint(x: b.minX + x / 1000 * b.width, y: b.minY + y / 1000 * b.height)
             let right = (a["button"] as? String)?.lowercased() == "right"
             let btn: CGMouseButton = right ? .right : .left

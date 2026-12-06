@@ -662,6 +662,68 @@ def parse_dt(s):
     raise ValueError("Use the format YYYY-MM-DD HH:MM")
 
 
+# ----- displays -----
+# Display numbers: 1 is the main display (the one with the menu bar), the others follow left to right.
+# Coordinates are global points with the origin at the top-left of the main display, like clicks and window positions.
+DISPLAYS_JS = """function run() {
+  ObjC.import('AppKit');
+  var ss = $.NSScreen.screens, n = Number(ss.count), out = [];
+  if (!n) return '[]';
+  var mh = ss.objectAtIndex(0).frame.size.height;
+  for (var i = 0; i < n; i++) {
+    var s = ss.objectAtIndex(i), f = s.frame, nm = '';
+    try { nm = ObjC.unwrap(s.localizedName); } catch (e) {}
+    out.push({name: String(nm || ''), main: i === 0,
+      x: f.origin.x, y: mh - (f.origin.y + f.size.height), w: f.size.width, h: f.size.height});
+  }
+  return JSON.stringify(out);
+}"""
+
+
+def _displays():
+    raw = json.loads(osa(DISPLAYS_JS, lang="JavaScript", timeout=10) or "[]")
+    main = [d for d in raw if d.get("main")]
+    rest = sorted((d for d in raw if not d.get("main")), key=lambda d: (d["x"], d["y"]))
+    out = main + rest
+    for i, d in enumerate(out, 1):
+        d["number"] = i
+    return out
+
+
+def _where(d, m):
+    if d["number"] == 1:
+        return "main display (menu bar)"
+    dx = (d["x"] + d["w"] / 2) - (m["x"] + m["w"] / 2)
+    dy = (d["y"] + d["h"] / 2) - (m["y"] + m["h"] / 2)
+    if abs(dx) >= abs(dy):
+        return "to the right of display 1" if dx > 0 else "to the left of display 1"
+    return "below display 1" if dy > 0 else "above display 1"
+
+
+def _pick_display(a):
+    """The display the action names (1 = main), or None when it names none."""
+    n = a.get("display")
+    if n in (None, ""):
+        return None
+    try:
+        i = int(float(n))
+    except (TypeError, ValueError):
+        raise ValueError("display must be a number such as 1 or 2")
+    ds = _displays()
+    if not 1 <= i <= len(ds):
+        raise ValueError(f"There is no display {i}; this Mac has {len(ds)}")
+    return ds[i - 1]
+
+
+def list_displays(_a):
+    ds = _displays()
+    if not ds:
+        return {"ok": False, "error": "Could not read the displays"}
+    return {"ok": True, "count": len(ds), "displays": [
+        {"number": d["number"], "name": d["name"], "position": _where(d, ds[0]),
+         "width": int(d["w"]), "height": int(d["h"]), "x": int(d["x"]), "y": int(d["y"])} for d in ds]}
+
+
 # ----- screen -----
 def capture_screen(a):
     app = str(a.get("app", "")).strip()
@@ -679,10 +741,29 @@ def capture_screen(a):
             p = os.path.join(tmp, "window.jpg")
             subprocess.run(["screencapture", "-x", "-o", "-t", "jpg", "-l", wid, p], timeout=15, check=True)
             paths = [p]
+            labels = []
         else:
-            targets = [os.path.join(tmp, f"display{i + 1}.jpg") for i in range(1 if full else 3)]
-            subprocess.run(["screencapture", "-x", "-t", "jpg"] + targets, timeout=15, check=True)
-            paths = [p for p in targets if os.path.exists(p)]
+            paths, labels = [], []
+            try:
+                ds = _displays()
+            except Exception:
+                ds = []                           # could not read the displays: fall back to a plain capture
+            if a.get("display") not in (None, "") and not ds:
+                return {"ok": False, "error": "Could not read the displays"}
+            one = _pick_display(a) if ds else None
+            chosen = [one] if one else (ds[:1] if full else ds[:3])
+            if chosen:
+                for d in chosen:
+                    p = os.path.join(tmp, f"display{d['number']}.jpg")
+                    rect = f"{int(d['x'])},{int(d['y'])},{int(d['w'])},{int(d['h'])}"
+                    subprocess.run(["screencapture", "-x", "-t", "jpg", "-R", rect, p], timeout=15, check=True)
+                    if os.path.exists(p):
+                        paths.append(p)
+                        labels.append(f"Display {d['number']}" + (f" ({d['name']})" if d["name"] else ""))
+            else:
+                targets = [os.path.join(tmp, f"display{i + 1}.jpg") for i in range(1 if full else 3)]
+                subprocess.run(["screencapture", "-x", "-t", "jpg"] + targets, timeout=15, check=True)
+                paths = [p for p in targets if os.path.exists(p)]
         images = []
         for p in paths:
             subprocess.run(["sips", "-Z", "1568", p], capture_output=True, timeout=15)
@@ -692,7 +773,10 @@ def capture_screen(a):
                 images.append(base64.b64encode(data).decode())
         if not images:
             return {"ok": False, "error": "Screen capture failed. Allow Screen Recording for Remyy in System Settings, Privacy and Security."}
-        return {"ok": True, "images": images, "count": len(images)}
+        res = {"ok": True, "images": images, "count": len(images)}
+        if labels and len(labels) == len(images):
+            res["labels"] = labels
+        return res
     except subprocess.CalledProcessError:
         return {"ok": False, "error": "Screen capture failed. Allow Screen Recording for Remyy in System Settings, Privacy and Security."}
     finally:
@@ -1325,9 +1409,13 @@ def click_screen(a):
         return bad
     x, y = float(a.get("x")), float(a.get("y"))
     if not (0 <= x <= 1000 and 0 <= y <= 1000):
-        return {"ok": False, "error": "x and y are 0 to 1000 across the main display"}
+        return {"ok": False, "error": "x and y are 0 to 1000 across the display"}
     _front(a)
-    b = [int(v) for v in re.findall(r"-?\d+", osa('tell application "Finder" to get bounds of window of desktop'))]
+    d = _pick_display(a)
+    if d:
+        b = [int(d["x"]), int(d["y"]), int(d["x"] + d["w"]), int(d["y"] + d["h"])]
+    else:
+        b = [int(v) for v in re.findall(r"-?\d+", osa('tell application "Finder" to get bounds of window of desktop'))]
     w, h = b[2] - b[0], b[3] - b[1]
     pt = _Pt(b[0] + x / 1000 * w, b[1] + y / 1000 * h)
     right = str(a.get("button", "left")).lower() == "right"
@@ -1438,6 +1526,7 @@ ACTIONS = {
     "newsdata_search": newsdata_search,
     "news_search": news_search,
     "open_app": open_app,
+    "list_displays": list_displays,
     "quit_app": quit_app,
     "set_volume": set_volume,
     "set_mute": set_mute,
